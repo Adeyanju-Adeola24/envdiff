@@ -1,0 +1,21 @@
+{
+  "name": "envdiff",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Compare two environment files and see exactly what changed — without printing a secret.",
+  "main": "src/cli.js",
+  "bin": {
+    "envdiff": "src/cli.js"
+  },
+  "scripts": {
+    "start": "node src/cli.js --help",
+    "test": "node --test",
+    "demo": "node src/cli.js examples/prod.env.example examples/staging.env.example",
+    "docs": "node scripts/build-docs.mjs"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "license": "MIT"
+}

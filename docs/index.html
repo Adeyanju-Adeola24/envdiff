@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>envdiff — compare two environment files without printing a secret</title>
+<meta name="description" content="A zero-dependency Node CLI that diffs two .env files, masks secret values by default and exits non-zero when the environment drifts.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <p class="kicker">Adeyanju-Adeola24 / envdiff</p>
+    <h1>envdiff</h1>
+    <p class="lede">Compare two environment files and see exactly what changed — without printing a secret. Zero dependencies, Node built-ins only.</p>
+    <p class="install"><code>git clone https://github.com/Adeyanju-Adeola24/envdiff.git</code></p>
+    <div class="stats">
+      <div class="stat"><span class="label">Dependencies</span><span class="value">0</span></div>
+      <div class="stat"><span class="label">Runtime</span><span class="value">Node 22+</span></div>
+      <div class="stat"><span class="label">Tests</span><span class="value">77</span></div>
+      <div class="stat"><span class="label">Network calls</span><span class="value">none</span></div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section class="panel">
+    <h2>Why</h2>
+    <p>Every deploy means the environment file drifts, and a missing key in production is discovered the ugly way. <code>envdiff</code> catches the drift before the deploy does — and it never prints a secret while doing it.</p>
+    <p>It is deliberately small: one command, no config file, no dependencies, and an exit code your CI can trust.</p>
+  </section>
+
+  <section class="panel">
+    <h2>Use it</h2>
+    <pre><code>envdiff <before> <after> [options]
+
+  <before>        first .env file  (use "-" to read stdin)
+  <after>         second .env file (use "-" to read stdin)
+
+  --format <fmt>    table (default), json or dotenv
+  --merged          write the merged .env result to stdout
+  --show-secrets    print secret values (they are masked by default)
+  --strict          treat a removed key as a failure too
+  -h, --help        show the help
+  -v, --version     show the version</code></pre>
+    <p class="note">Either side can be <code>-</code>, so you can pipe a file straight out of your deploy script.</p>
+  </section>
+
+  <section class="panel">
+    <h2>Real output</h2>
+    <p class="note">This is the actual output of the command below, generated from the example files in the repository.</p>
+    <pre class="run"><code>$ envdiff examples/prod.env.example examples/staging.env.example</code></pre>
+    <pre class="out"><code><!-- OUTPUT:START -->
+STATUS     KEY                      VALUE
+---------  -----------------------  ------------------------------------------
+changed    API_KEY                  (hidden) -&#62; (hidden)
+added      CACHE_TTL_SECONDS        120
+unchanged  DATABASE_URL             postgres://app:app@db.internal:5432/ledger
+changed    FEATURE_FLAGS            search,exports -&#62; search,exports,webhooks
+added      LEGACY_ENDPOINT_ENABLED  false
+changed    LOG_LEVEL                info -&#62; debug
+unchanged  NODE_ENV                 production
+unchanged  PORT                     3000
+unchanged  REDIS_URL                redis://cache.internal:6379
+unchanged  SESSION_SECRET           (hidden)
+changed    STRIPE_SECRET            (hidden) -&#62; (hidden)
+unchanged  UPSTREAM_TIMEOUT_MS      30000
+changed    WORKERS                  4 -&#62; 8
+
+2 added, 0 removed, 5 changed, 6 unchanged
+
+<!-- OUTPUT:END --></code></pre>
+  </section>
+
+  <section class="panel">
+    <h2>Exit codes</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Code</th><th>Meaning</th></tr></thead>
+        <tbody>
+          <tr><td><code>0</code></td><td>no drift — nothing was added and nothing changed</td></tr>
+          <tr><td><code>1</code></td><td>drift found (a key added or changed), or a removed key with <code>--strict</code></td></tr>
+          <tr><td><code>2</code></td><td>usage error, or a file that could not be read</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">A removed key on its own is reported but does not fail the default check — removing a variable is often deliberate. <code>--strict</code> makes removals fatal too, which is what you want in a pipeline that must never lose a variable.</p>
+  </section>
+
+  <section class="panel">
+    <h2>Secrets</h2>
+    <p>A key whose name contains <code>KEY</code>, <code>SECRET</code>, <code>TOKEN</code>, <code>PASSWORD</code>, <code>PASSWD</code>, <code>PWD</code>, <code>CREDENTIAL</code>, <code>PRIVATE</code>, <code>AUTH</code>, <code>SALT</code>, <code>CERT</code>, <code>SIGNATURE</code>, <code>APIKEY</code>, <code>ACCESS</code> or <code>DSN</code> is treated as sensitive.</p>
+    <p>Its value is never printed — not in the table, not in the JSON, not in the merged file. The key still shows its status, so you can see <em>that</em> a secret changed without seeing what it changed to.</p>
+    <pre><code>$ envdiff before.env after.env --show-secrets
+envdiff: warning: secret values are shown — do not share this output</code></pre>
+    <p class="note">The warning goes to standard error, so piping the table into a file stays clean.</p>
+  </section>
+
+  <section class="panel">
+    <h2>Parsing rules</h2>
+    <ul class="ticks">
+      <li><code>KEY=value</code> and <code>export KEY=value</code> are both accepted.</li>
+      <li>Single-quoted, double-quoted and bare values. Quotes are stripped before comparing.</li>
+      <li><code>\n</code>, <code>\t</code> and <code>\\</code> are decoded inside double quotes.</li>
+      <li>Blank lines and <code>#</code> comments are ignored; an inline <code># comment</code> after a bare value is stripped.</li>
+      <li>Whitespace around the key, the <code>=</code> and the value is trimmed.</li>
+      <li>A line with no <code>=</code> is a parse warning on standard error — never a crash.</li>
+      <li>CRLF line endings, a byte order mark and duplicate keys are all handled.</li>
+    </ul>
+  </section>
+
+  <section class="panel">
+    <h2>Formats</h2>
+    <div class="cards">
+      <div class="card">
+        <h3>table</h3>
+        <p>The default. Every key in alphabetical order with a status of <code>added</code>, <code>removed</code>, <code>changed</code> or <code>unchanged</code>, then a summary line.</p>
+      </div>
+      <div class="card">
+        <h3>json</h3>
+        <p>For a CI job. The same data with a <code>summary</code> object, a <code>differences</code> flag and a <code>warnings</code> array.</p>
+      </div>
+      <div class="card">
+        <h3>dotenv / --merged</h3>
+        <p>The merged file. The after value wins, a changed key gets a <code># changed</code> comment and a removed key is kept as a commented-out line.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>CI</h2>
+    <pre><code># fail the build when the environment drifted
+- name: Check environment drift
+  run: envdiff .env.production .env.staging --strict</code></pre>
+    <p class="note">The exit code is the whole contract: <code>0</code> pass, <code>1</code> drift, <code>2</code> something is wrong with the command itself.</p>
+  </section>
+
+  <section class="panel">
+    <h2>Tests</h2>
+    <pre><code>git clone https://github.com/Adeyanju-Adeola24/envdiff.git
+cd envdiff
+npm test</code></pre>
+    <p class="note">77 tests across the parser, the comparator, secret masking, all three output formats and the real command line — including its exit codes.</p>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <p>envdiff — built by Adeyanju Adeola. MIT licensed. No dependencies, no network calls, no telemetry.</p>
+  </div>
+</footer>
+
+</body>
+</html>
